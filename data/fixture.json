@@ -1,0 +1,10 @@
+{
+ "cash": 200000,
+ "receivables": 300000,
+ "inventory": 150000,
+ "payables": 250000,
+ "short_term_loans": 100000,
+ "dso_days": 45,
+ "dio_days": 30,
+ "dpo_days": 35
+}
