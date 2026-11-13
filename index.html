@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Working Capital Health Analyzer — VisionQuantech</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px 16px;color:#111;line-height:1.5}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin-top:28px}
+p.sub{color:#555;margin:0 0 20px}
+label{display:block;font-weight:600;margin:14px 0 4px}
+input[type=text],input[type=number],input[type=date],textarea,select{width:100%;padding:9px 10px;border:1px solid #bbb;border-radius:6px;font:inherit;box-sizing:border-box}
+textarea{min-height:90px}small{color:#666;font-weight:400}
+button{padding:10px 18px;border:0;border-radius:6px;background:#111;color:#fff;font:inherit;cursor:pointer;margin:12px 8px 0 0}
+button.secondary{background:#eee;color:#111}
+#status{color:#555;margin-top:10px}
+.card{border:1px solid #ddd;border-radius:8px;padding:14px 16px;margin:14px 0}
+.err{color:#b00020;white-space:pre-wrap}.note{color:#555;font-size:14px}
+.good{color:#0a6b2e}.bad{color:#b00020}.warn{color:#8a5a00}
+table{border-collapse:collapse;width:100%;margin:10px 0}th,td{border:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#f4f4f4}td.num,th.num{text-align:right}
+.saved{border-top:1px solid #ddd;margin-top:24px;padding-top:8px}
+</style>
+</head>
+<body>
+<h1>Working Capital Health Analyzer</h1>
+<p class="sub">Enter current assets (cash, receivables, inventory) and current liabilities (payables, short-term loans) — get working capital, current ratio, quick ratio, cash conversion cycle (DSO + DIO − DPO from your entered days), and a health rating in plain language. Reference bands are labelled rules of thumb, not benchmarks. All figures come from your inputs.</p>
+
+<form id="f" onsubmit="calc();return false;">
+<h2>Current assets</h2>
+<label>Cash &amp; bank (Rs) <input type="number" step="0.01" data-f="cash" placeholder="200000"></label>
+<label>Receivables (Rs) <input type="number" step="0.01" data-f="receivables" placeholder="300000"></label>
+<label>Inventory (Rs) <input type="number" step="0.01" data-f="inventory" placeholder="150000"></label>
+<label>Other current assets (Rs) <input type="number" step="0.01" data-f="other_current_assets" placeholder="0"></label>
+<h2>Current liabilities</h2>
+<label>Payables (Rs) <input type="number" step="0.01" data-f="payables" placeholder="250000"></label>
+<label>Short-term loans (Rs) <input type="number" step="0.01" data-f="short_term_loans" placeholder="100000"></label>
+<label>Other current liabilities (Rs) <input type="number" step="0.01" data-f="other_current_liabilities" placeholder="0"></label>
+<h2>Cash conversion cycle (days you enter)</h2>
+<label>DSO — days sales outstanding <input type="number" step="0.1" data-f="dso_days" placeholder="45"></label>
+<label>DIO — days inventory outstanding <input type="number" step="0.1" data-f="dio_days" placeholder="30"></label>
+<label>DPO — days payables outstanding <input type="number" step="0.1" data-f="dpo_days" placeholder="35"></label>
+<button type="submit">Analyse working capital</button>
+<button type="button" class="secondary" onclick="loadSample()">Load sample</button>
+<button type="button" class="secondary" id="savebtn" style="display:none" onclick="save()">Save result</button>
+<button type="button" class="secondary" id="expbtn" style="display:none" onclick="expCSV()">Export CSV</button>
+</form>
+<p id="status"></p>
+<div id="out"></div>
+<script>
+function loadSample(){
+  var v={cash:200000,receivables:300000,inventory:150000,other_current_assets:0,payables:250000,short_term_loans:100000,other_current_liabilities:0,dso_days:45,dio_days:30,dpo_days:35};
+  Object.keys(v).forEach(function(k){var el=document.querySelector('[data-f='+k+']');if(el)el.value=v[k];});
+  calc();
+}
+function analyse(b){
+  var ca=num(b.cash)+num(b.receivables)+num(b.inventory)+num(b.other_current_assets);
+  var cl=num(b.payables)+num(b.short_term_loans)+num(b.other_current_liabilities);
+  var wc=Math.round((ca-cl)*100)/100;
+  var cr=cl?Math.round(ca/cl*100)/100:null;
+  var qr=cl?Math.round((ca-num(b.inventory))/cl*100)/100:null;
+  var ccc=Math.round((num(b.dso_days)+num(b.dio_days)-num(b.dpo_days))*10)/10;
+  var rating,expl;
+  if(cl===0){rating='No current liabilities';expl='No current liabilities were entered, so ratios cannot be computed — working capital equals current assets. Add payables or short-term loans to get ratios.';}
+  else if(wc<0){rating='Critical — negative working capital';expl='Current liabilities exceed current assets by '+inr(Math.abs(wc))+'. The business may struggle to pay short-term bills from short-term resources — review payables timing, collections, and cash.';}
+  else if(cr<1.0){rating='Tight — below 1.0';expl='Current ratio '+cr.toFixed(2)+' is below 1.0 (rule of thumb: ~1.2–2.0 is comfortable). Current assets do not cover current liabilities — tighten collections or renegotiate payment terms.';}
+  else if(cr<1.2){rating='Tight but positive';expl='Current ratio '+cr.toFixed(2)+' is positive but below the ~1.2–2.0 rule-of-thumb band. There is a thin buffer — watch receivables and inventory closely.';}
+  else if(cr<=2.0){rating='Healthy';expl='Current ratio '+cr.toFixed(2)+' sits inside the ~1.2–2.0 rule-of-thumb band, and working capital is '+inr(wc)+'. Short-term obligations look covered by short-term assets.';}
+  else{rating='Strong ratio — check for idle resources';expl='Current ratio '+cr.toFixed(2)+' is above the ~2.0 top of the rule-of-thumb band. Obligations are well covered, but a very high ratio can mean cash, receivables or inventory are sitting idle — check whether that money could work harder.';}
+  var cccNote='Cash conversion cycle '+ccc+' days: cash is tied up for DSO ('+num(b.dso_days)+') + DIO ('+num(b.dio_days)+') − DPO ('+num(b.dpo_days)+'). A shorter cycle generally means cash comes back faster; a negative cycle means suppliers fund operations.';
+  return {title:'Working Capital Health',current_assets:Math.round(ca*100)/100,current_liabilities:Math.round(cl*100)/100,working_capital:wc,current_ratio:cr,quick_ratio:qr,cash_conversion_cycle_days:ccc,dso_days:num(b.dso_days),dio_days:num(b.dio_days),dpo_days:num(b.dpo_days),rating:rating,explanation:expl,ccc_note:cccNote,rule_of_thumb_note:'Reference bands are rules of thumb, not benchmarks: current ratio ~1.2–2.0 is generally considered comfortable; below 1.0 means current liabilities exceed current assets.'};
+}
+function calc(){
+  var b=collect();
+  var out=document.getElementById('out');
+  if(!num(b.cash)&&!num(b.receivables)&&!num(b.inventory)&&!num(b.payables)&&!num(b.short_term_loans)){out.innerHTML='<p class="err">Enter at least one current asset or liability.</p>';return;}
+  var r=analyse(b);
+  window._last=r;
+  function row(k,v){return '<tr><td>'+k+'</td><td class="num">'+v+'</td></tr>';}
+  var h='<div class="card"><h2>'+esc(r.title)+'</h2><p>Health rating: <b>'+esc(r.rating)+'</b></p><table><tr><th>Metric</th><th class="num">Value</th></tr>'
+    +row('Current assets',inr(r.current_assets))+row('Current liabilities',inr(r.current_liabilities))
+    +row('Working capital',inr(r.working_capital))+row('Current ratio',r.current_ratio==null?'—':r.current_ratio.toFixed(2))
+    +row('Quick ratio',(r.quick_ratio==null?'—':r.quick_ratio.toFixed(2)))+' <tr><td>Cash conversion cycle</td><td class="num">'+r.cash_conversion_cycle_days+' days</td></tr></table>'
+    +'<p>'+esc(r.explanation)+'</p><p>'+esc(r.ccc_note)+'</p><p class="note">'+esc(r.rule_of_thumb_note)+'</p></div>';
+  out.innerHTML=h;
+  document.getElementById('savebtn').style.display='';document.getElementById('expbtn').style.display='';
+}
+function expCSV(){if(!window._last)return;var r=window._last;download('working-capital.csv',['Metric,Value','Current assets,'+r.current_assets,'Current liabilities,'+r.current_liabilities,'Working capital,'+r.working_capital,'Current ratio,'+r.current_ratio,'Quick ratio,'+r.quick_ratio,'Cash conversion cycle (days),'+r.cash_conversion_cycle_days,'Rating,"'+r.rating.replace(/"/g,'""')+'"'].join('\n'),'text/csv');}
+</script>
+
+<p id="status"></p>
+<div id="out"></div>
+<div class="saved"><h2>Saved results</h2><ul id="saved"></ul><p class="note">Saved results are stored in this browser (localStorage) and, when the local server is running, also on the server via Save.</p></div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function inr(n){if(n==null||isNaN(n))return '—';return 'Rs '+Math.round(n).toLocaleString('en-IN');}
+function fmtDate(d){if(!d)return '—';var p=String(d).split('-');if(p.length!==3)return esc(d);var M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];var mi=parseInt(p[1],10)-1;if(mi<0||mi>11)return esc(d);return esc(p[2])+'-'+M[mi]+'-'+esc(p[0]);}
+function num(v){var n=parseFloat(v);return isNaN(n)?0:n;}
+function download(name,text,mime){var b=new Blob([text],{type:mime||'text/plain'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},1000);}
+function collect(){var body={};document.querySelectorAll('[data-f]').forEach(function(el){if(el.type==='checkbox'){body[el.dataset.f]=el.checked;}else if(el.type==='number'){body[el.dataset.f]=el.value===''?'':Number(el.value);}else{body[el.dataset.f]=el.value;}});return body;}
+async function save(){if(!window._last)return;try{var r=await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({result:window._last})});var j=await r.json();if(r.ok){document.getElementById('status').textContent='Saved on server — id '+j.id;listServer();return;}}catch(e){}var k='vq_working-capital-health-analyzer';var arr=[];try{arr=JSON.parse(localStorage.getItem(k)||'[]');}catch(e){}arr.push({id:Date.now().toString(36),title:window._last.title,result:window._last});localStorage.setItem(k,JSON.stringify(arr.slice(-100)));document.getElementById('status').textContent='Saved in this browser (localStorage).';listLocal();}
+async function listServer(){try{var r=await fetch('/api/items');var j=await r.json();if(j.items&&j.items.length){document.getElementById('saved').innerHTML=j.items.map(function(e){return '<li>'+esc(e.title)+' <a href="/api/export/'+e.id+'?fmt=md">md</a> <a href="/api/export/'+e.id+'?fmt=json">json</a> <button onclick="delid(\''+e.id+'\')">Delete</button></li>';}).join('');return;}}catch(e){}listLocal();}
+function listLocal(){var k='vq_working-capital-health-analyzer';var arr=[];try{arr=JSON.parse(localStorage.getItem(k)||'[]');}catch(e){}document.getElementById('saved').innerHTML=arr.length?arr.slice().reverse().map(function(e){return '<li>'+esc(e.title)+' (browser-saved) <button onclick="delLocal(\''+e.id+'\')">Delete</button></li>';}).join(''):'<li>No saved results yet.</li>';}
+async function delid(id){await fetch('/api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id})});listServer();}
+function delLocal(id){var k='vq_working-capital-health-analyzer';var arr=[];try{arr=JSON.parse(localStorage.getItem(k)||'[]');}catch(e){}localStorage.setItem(k,JSON.stringify(arr.filter(function(e){return e.id!==id; })));listLocal();}
+listServer();
+</script>
+</body>
+</html>
