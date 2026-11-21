@@ -1,5 +1,7 @@
 # Working Capital Health Analyzer
 
+Built by [VisionQuantech](https://visionquantech.com) — AI agents, apps & tools for small businesses.
+
 Enter current assets (cash, receivables, inventory) and current liabilities (payables, short-term loans) — get working capital, current ratio, quick ratio, cash conversion cycle (DSO + DIO − DPO from your entered days), and a health rating in plain language.
 
 ## Run
